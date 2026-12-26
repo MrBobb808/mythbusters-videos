@@ -109,7 +109,7 @@ def make(plan, clip, settings, words, draft):
     recording = ROOT / plan["recording"]
     # [[0, world], [seconds into the clip, next world], ...]
     worlds = clip.get("worlds") or [[0, plan["world"]]]
-    sp = {"height": 0.72, "center_x": 0.5, "crop": None, "green": None, "key_low": 0.15, "key_high": 0.5, "grade": None,
+    sp = {"height": 0.72, "center_x": 0.5, "crop": None, "green": None, "key_low": 0.15, "key_high": 0.5, "grade": None, "wrap": 0, "grain": 0,
           **plan.get("speaker", {}), **clip.get("speaker", {})}
     # Optional [[seconds, height, center_x], ...] so he moves through the world with the camera.
     move = sp.get("move") or [[0, sp["height"], sp["center_x"]]]
@@ -151,9 +151,9 @@ def make(plan, clip, settings, words, draft):
     low, high = sp["key_low"] * excess, sp["key_high"] * excess
     parts.append(f"[sv]{crop}scale=-2:{int(H * tall) // 2 * 2}:flags=lanczos,format=gbrp,"
                  "extractplanes=r+g+b[r][g][b];[g]split[g1][g2];[b]split=3[b1][b2][b3];[r]split=3[r1][r2][r3];"
-                 "[b1][r1]blend=all_mode=lighten,split[m1][m2];"
+                 "[b1][r1]blend=all_mode=lighten[m1];"
                  f"[g1][m1]blend=all_mode=subtract,lut=c0='clip(({high:.2f}-val)/({high - low:.2f})*255,0,255)'[matte];"
-                 "[b3][r3]blend=all_mode=average[mean];[m2][mean]blend=all_mode=average[limit];"
+                 "[b3][r3]blend=all_mode=average[limit];"
                  "[g2][limit]blend=all_mode=darken[g3];[g3][b2][r2]mergeplanes=0x001020:gbrp"
                  f"{',' + sp['grade'] if sp['grade'] else ''}[despilled];"
                  f"[despilled][matte]alphamerge,format=yuva420p,fade=t=out:st={spoken - 0.4:.3f}:d=0.4:alpha=1[speaker]")
@@ -162,10 +162,19 @@ def make(plan, clip, settings, words, draft):
         parts.append(f"[{i}:v]fps={FPS},scale={W}:{H},format=yuva420p,fade=t=in:st={at}:d=0.8:alpha=1[n{i}];"
                      f"[w{i - 1}][n{i}]overlay[w{i}]")
     parts.append(f"[w{len(worlds) - 1}]colorlevels=romax=0.5:gomax=0.5:bomax=0.5:enable='gte(t,{spoken:.3f})'[bg]")
+    place = f"overlay=x='{W}*({center})-w/2':y=H-h:eof_action=pass"
+    parts.append(f"[speaker]scale=w='2*trunc(iw*({size})/2)':h='2*trunc(ih*({size})/2)':eval=frame:flags=bicubic[mover]")
+    if sp["wrap"]:  # light from the world spills over his edges, as it would on a real set
+        parts.append("[mover]split[m1][m2];[bg]split=3[bg1][bg2][bg3];"
+                     f"[bg1][m1]{place}[scene];[bg3]drawbox=c=black:t=fill,format=yuva420p,colorchannelmixer=aa=0[empty];"
+                     f"[empty][m2]{place}:format=auto,alphaextract,split[a1][a2];[a2]gblur=sigma=22[soft];"
+                     f"[a1][soft]blend=all_expr='A*(255-B)/255*{sp['wrap']}'[edge];"
+                     "[bg2]gblur=sigma=30[haze];[haze][edge]alphamerge[light];[scene][light]overlay[joined]")
+    else:
+        parts.append(f"[bg][mover]{place}[joined]")
+    grain = f"noise=alls={sp['grain']}:allf=t," if sp["grain"] else ""
     # Captions are burnt in; paths are relative because ffmpeg treats ':' and '\\' in filters specially.
-    parts.append(f"[speaker]scale=w='2*trunc(iw*({size})/2)':h='2*trunc(ih*({size})/2)':eval=frame:flags=bicubic[mover];"
-                 f"[bg][mover]overlay=x='{W}*({center})-w/2':y=H-h:eof_action=pass,"
-                 f"ass=work/{ass.name},format=yuv420p[v]")
+    parts.append(f"[joined]{grain}ass=work/{ass.name},format=yuv420p[v]")
     parts.append(f"[sa]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,apad,atrim=0:{total}[a]")
     finished = ROOT / "finished"
     finished.mkdir(exist_ok=True)

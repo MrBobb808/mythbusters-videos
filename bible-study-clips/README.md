@@ -24,7 +24,8 @@ Run from this folder, in a Python 3.13 environment with `pip install -r requirem
 5. Build the world: a file in `worlds/` with `build(scene)`. Check it with `--still`, then render it:
    `python scripts/render_world.py worlds/NAME.py work/NAME.mp4`. The aim is a journey: he
    travels through the world with the camera, and what he says happens around him on the word. See
-   `worlds/forgiveness_journey.py`. Its times are clip times, so settle the `segments` first. A simpler world
+   `worlds/forgiveness_journey.py` for the story beats, and `worlds/forgiveness_sea_realistic.py` for the look
+   Gary wants: hyper realistic, never blocky or choppy. Its times are clip times, so settle the `segments` first. A simpler world
    can be an 8-second loop, like `worlds/fathers_house_sample.py`.
 6. `python scripts/make_clips.py plans/love.json`. Clips land in `finished/`, 1080x1920.
 7. Watch every clip through before handing it over.
@@ -35,6 +36,11 @@ screen (`"crop": "width:height:x:y"`). If he looks see-through, raise `key_low`;
 captions' height from the bottom, in pixels. `move` is `[[seconds, height, center_x], ...]`,
 which slides him gently as the camera travels. A clip can also change world:
 `"worlds": [[0, "work/A.mp4"], [41.6, "work/B.mp4"]]`, timed in seconds into the clip.
+
+**The realistic look** comes from real material: a photographed 360° sky that also lights the scene, photoscanned
+rocks and sand (all free from polyhaven.com, fetched by `scripts/get_assets.py`), Blender's ocean simulation,
+motion blur, and a true 30 frames a second (`--fps 30 --width 720`). `wrap` and `grain` in the plan's `speaker`
+let the world's light spill over his edges and put one film grain over everything.
 
 Rendering without a graphics card takes about an hour for a one-minute journey, at half size and then enlarged.
 On a computer with an NVIDIA card, add `--nvidia` for full size and higher quality (written, not yet tried).
