@@ -5,7 +5,8 @@ python scripts/render_world.py worlds/fathers_house_sample.py work/preview.png -
 
 A world is a Python file with build(scene) that creates the objects, lights and a
 camera set as scene.camera. The camera drifts gently side to side and ends where it
-began, so the loop can run behind a clip of any length.
+began, so the loop can run behind a clip of any length. A world with moving parts also has
+animate(scene, phase), where phase runs 0 to 1 and the end must match the start.
 """
 import argparse
 import importlib.util
@@ -59,6 +60,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(frames):
             cam.location.x = x0 + a.drift * math.sin(2 * math.pi * i / frames)
+            if hasattr(world, "animate"):
+                world.animate(scene, i / frames)
             r.filepath = f"{tmp}/{i:04d}.png"
             bpy.ops.render.render(write_still=True)
         # Play the loop three times, smooth it, keep the middle pass: that hides the join.

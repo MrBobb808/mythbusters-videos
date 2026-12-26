@@ -28,6 +28,12 @@ Run from this folder, in a Python 3.13 environment with `pip install -r requirem
 
 `speaker` in the plan sets his size and position, and crops out anything beyond the edge of the green
 screen (`"crop": "width:height:x:y"`). If he looks see-through, raise `key_low`; if green remains, lower `key_high`.
+`grade` is an ffmpeg colour filter that takes out the tint the screen throws on him. `caption_bottom` is the
+captions' height from the bottom, in pixels. A clip can change world as he moves on:
+`"worlds": [[0, "work/A.mp4"], [41.6, "work/B.mp4"]]`, timed in seconds into the clip.
+
+Ask for the original video file. A phone screen recording works, but the picture is small and the Photos
+app's buttons have to be cut around.
 
 ## Not decided yet
 
@@ -35,4 +41,4 @@ screen (`"crop": "width:height:x:y"`). If he looks see-through, raise `key_low`;
   build without it except as `--draft`.
 - **Reusable worlds.** One idea is three or four 3D sets (temple courtyard, hillside, starry night) swapped
   in as needed; the other is a world made for each topic. The scripts work either way.
-  `worlds/fathers_house_sample.py` is only a sample used to test them.
+  The two in `worlds/` were made for the first draft clip, on forgiveness, not as an agreed set.

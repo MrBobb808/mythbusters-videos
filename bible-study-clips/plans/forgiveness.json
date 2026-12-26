@@ -1,0 +1,16 @@
+{
+  "recording": "recordings/teaching-01.mp4",
+  "transcript": "work/teaching-01.words.json",
+  "speaker": {"height": 0.5, "center_x": 0.47, "crop": "870:592:240:0",
+              "grade": "colorbalance=rs=0.07:gs=-0.05:bs=-0.03:rm=0.04:gm=-0.03"},
+  "caption_bottom": 860,
+  "caption_fixes": {},
+  "clips": [
+    {
+      "name": "forgiveness-01-sea-of-forgetfulness",
+      "title": "The hard truth about forgiveness",
+      "worlds": [[0, "work/fathers_house_sample.mp4"], [41.6, "work/sea_of_forgetfulness.mp4"]],
+      "segments": [[25.3, 49.5], [60.2, 71.2], [71.4, 84.9], [87.3, 93.3]]
+    }
+  ]
+}

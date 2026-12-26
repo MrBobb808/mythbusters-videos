@@ -70,14 +70,14 @@ def caption_lines(words, segments, fixes):
     return [(g[0][0], g[-1][1], " ".join(t for _, _, t in g)) for g in groups]
 
 
-def write_ass(path, captions, title, spoken, total, settings):
+def write_ass(path, captions, title, spoken, total, settings, caption_bottom):
     style = "Inter,{size},&H00FFFFFF,&H00FFFFFF,&H00201008,&H80000000,-1,0,0,0,100,100,0,0,1,{edge},2,{align},90,90,{margin},1"
     # Margins keep text clear of Instagram's own buttons and caption at the bottom and top.
     out = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0", "",
            "[V4+ Styles]",
            "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,"
            "StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding",
-           "Style: Caption," + style.format(size=76, edge=6, align=2, margin=470),
+           "Style: Caption," + style.format(size=76, edge=6, align=2, margin=caption_bottom),
            "Style: Title," + style.format(size=68, edge=5, align=8, margin=260),
            "Style: End," + style.format(size=78, edge=5, align=5, margin=0), "",
            "[Events]", "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text"]
@@ -97,8 +97,10 @@ def write_ass(path, captions, title, spoken, total, settings):
 
 
 def make(plan, clip, settings, words, draft):
-    recording, world = ROOT / plan["recording"], ROOT / plan["world"]
-    sp = {"height": 0.72, "center_x": 0.5, "crop": None, "green": None, "key_low": 0.15, "key_high": 0.5,
+    recording = ROOT / plan["recording"]
+    # [[0, world], [seconds into the clip, next world], ...]
+    worlds = clip.get("worlds") or [[0, plan["world"]]]
+    sp = {"height": 0.72, "center_x": 0.5, "crop": None, "green": None, "key_low": 0.15, "key_high": 0.5, "grade": None,
           **plan.get("speaker", {})}
     segs = clip["segments"]
     length = float(probe(recording, "format=duration"))
@@ -113,9 +115,12 @@ def make(plan, clip, settings, words, draft):
     green = sp["green"] or find_green(recording, (segs[0][0] + segs[0][1]) / 2, sp["crop"])
     ass = ROOT / "work" / f"{clip['name']}.ass"
     ass.parent.mkdir(exist_ok=True)
-    write_ass(ass, caption_lines(words, segs, plan.get("caption_fixes", {})), clip.get("title"), spoken, total, settings)
+    write_ass(ass, caption_lines(words, segs, plan.get("caption_fixes", {})), clip.get("title"), spoken, total, settings,
+              plan.get("caption_bottom", 470))
 
-    cmd = ["ffmpeg", "-v", "error", "-y", "-stream_loop", "-1", "-t", f"{total}", "-i", str(world)]
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    for _, world in worlds:
+        cmd += ["-stream_loop", "-1", "-t", f"{total}", "-i", str(ROOT / world)]
     for a, b in segs:
         cmd += ["-ss", str(a), "-t", str(b - a), "-i", str(recording)]
     n = len(segs)
@@ -123,20 +128,26 @@ def make(plan, clip, settings, words, draft):
     parts = [f"[{i}:v]fps={FPS},setpts=PTS-STARTPTS[v{i}];"
              # A 30 ms fade at each cut stops clicks.
              f"[{i}:a]aresample=48000,asetpts=PTS-STARTPTS,afade=t=in:d=0.03,"
-             f"afade=t=out:st={max(0, b - a - 0.03):.3f}:d=0.03[a{i}]" for i, (a, b) in enumerate(segs, 1)]
-    parts.append("".join(f"[v{i}][a{i}]" for i in range(1, n + 1)) + f"concat=n={n}:v=1:a=1[sv][sa]")
+             f"afade=t=out:st={max(0, b - a - 0.03):.3f}:d=0.03[a{i}]" for i, (a, b) in enumerate(segs, len(worlds))]
+    parts.append("".join(f"[v{i}][a{i}]" for i in range(len(worlds), len(worlds) + n)) + f"concat=n={n}:v=1:a=1[sv][sa]")
     # Key on how far green rises above red and blue. Unlike ffmpeg's chromakey, this keeps
     # black hair, white shirts and grey solid. The same comparison removes green spill.
     rgb = [int(green[i:i + 2], 16) for i in (2, 4, 6)]
     excess = rgb[1] - max(rgb[0], rgb[2])
     low, high = sp["key_low"] * excess, sp["key_high"] * excess
     parts.append(f"[sv]{crop}scale=-2:{int(H * sp['height']) // 2 * 2}:flags=lanczos,format=gbrp,"
-                 "extractplanes=r+g+b[r][g][b];[g]split[g1][g2];[b]split[b1][b2];[r]split[r1][r2];"
+                 "extractplanes=r+g+b[r][g][b];[g]split[g1][g2];[b]split=3[b1][b2][b3];[r]split=3[r1][r2][r3];"
                  "[b1][r1]blend=all_mode=lighten,split[m1][m2];"
                  f"[g1][m1]blend=all_mode=subtract,lut=c0='clip(({high:.2f}-val)/({high - low:.2f})*255,0,255)'[matte];"
-                 "[g2][m2]blend=all_mode=darken[g3];[g3][b2][r2]mergeplanes=0x001020:gbrp[despilled];"
+                 "[b3][r3]blend=all_mode=average[mean];[m2][mean]blend=all_mode=average[limit];"
+                 "[g2][limit]blend=all_mode=darken[g3];[g3][b2][r2]mergeplanes=0x001020:gbrp"
+                 f"{',' + sp['grade'] if sp['grade'] else ''}[despilled];"
                  f"[despilled][matte]alphamerge,format=yuva420p,fade=t=out:st={spoken - 0.4:.3f}:d=0.4:alpha=1[speaker]")
-    parts.append(f"[0:v]fps={FPS},scale={W}:{H},colorlevels=romax=0.5:gomax=0.5:bomax=0.5:enable='gte(t,{spoken:.3f})'[bg]")
+    parts.append(f"[0:v]fps={FPS},scale={W}:{H}[w0]")
+    for i, (at, _) in enumerate(worlds[1:], 1):  # each new world fades in over the last
+        parts.append(f"[{i}:v]fps={FPS},scale={W}:{H},format=yuva420p,fade=t=in:st={at}:d=0.8:alpha=1[n{i}];"
+                     f"[w{i - 1}][n{i}]overlay[w{i}]")
+    parts.append(f"[w{len(worlds) - 1}]colorlevels=romax=0.5:gomax=0.5:bomax=0.5:enable='gte(t,{spoken:.3f})'[bg]")
     # Captions are burnt in; paths are relative because ffmpeg treats ':' and '\\' in filters specially.
     parts.append(f"[bg][speaker]overlay=x={W}*{sp['center_x']}-w/2:y=H-h:eof_action=pass,"
                  f"ass=work/{ass.name},format=yuv420p[v]")

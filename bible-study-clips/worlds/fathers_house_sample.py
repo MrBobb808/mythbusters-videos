@@ -1,4 +1,4 @@
-"""Sample world for a teaching on love: the father's house at dusk, door open, light on the path.
+"""Sample world for love and forgiveness: the father's house at dusk, door open, light on the path.
 
 A sample to prove the pipeline, not a decision about which worlds to use.
 """
