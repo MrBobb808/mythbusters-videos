@@ -1,0 +1,9 @@
+# This repository is public. Recordings, transcripts, renders and finished clips stay out of it.
+recordings/
+work/
+finished/
+__pycache__/
+*.mov
+*.MOV
+*.mp4
+*.MP4
