@@ -22,15 +22,22 @@ Run from this folder, in a Python 3.13 environment with `pip install -r requirem
 4. Copy `plans/EXAMPLE.json` to `plans/love.json` and fill it in. Check Scripture names and references
    against the audio; put corrections in `caption_fixes`.
 5. Build the world: a file in `worlds/` with `build(scene)`. Check it with `--still`, then render it:
-   `python scripts/render_world.py worlds/NAME.py work/NAME.mp4` (an 8-second loop that repeats behind the clip).
+   `python scripts/render_world.py worlds/NAME.py work/NAME.mp4`. The aim is a journey: he
+   travels through the world with the camera, and what he says happens around him on the word. See
+   `worlds/forgiveness_journey.py`. Its times are clip times, so settle the `segments` first. A simpler world
+   can be an 8-second loop, like `worlds/fathers_house_sample.py`.
 6. `python scripts/make_clips.py plans/love.json`. Clips land in `finished/`, 1080x1920.
 7. Watch every clip through before handing it over.
 
 `speaker` in the plan sets his size and position, and crops out anything beyond the edge of the green
 screen (`"crop": "width:height:x:y"`). If he looks see-through, raise `key_low`; if green remains, lower `key_high`.
 `grade` is an ffmpeg colour filter that takes out the tint the screen throws on him. `caption_bottom` is the
-captions' height from the bottom, in pixels. A clip can change world as he moves on:
+captions' height from the bottom, in pixels. `move` is `[[seconds, height, center_x], ...]`,
+which slides him gently as the camera travels. A clip can also change world:
 `"worlds": [[0, "work/A.mp4"], [41.6, "work/B.mp4"]]`, timed in seconds into the clip.
+
+Rendering without a graphics card takes about an hour for a one-minute journey, at half size and then enlarged.
+On a computer with an NVIDIA card, add `--nvidia` for full size and higher quality (written, not yet tried).
 
 Ask for the original video file. A phone screen recording works, but the picture is small and the Photos
 app's buttons have to be cut around.
@@ -41,4 +48,4 @@ app's buttons have to be cut around.
   build without it except as `--draft`.
 - **Reusable worlds.** One idea is three or four 3D sets (temple courtyard, hillside, starry night) swapped
   in as needed; the other is a world made for each topic. The scripts work either way.
-  The two in `worlds/` were made for the first draft clip, on forgiveness, not as an agreed set.
+  The journey in `worlds/` was made for the first draft clip, on forgiveness.

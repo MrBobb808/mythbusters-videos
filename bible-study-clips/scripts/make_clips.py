@@ -90,10 +90,19 @@ def write_ass(path, captions, title, spoken, total, settings, caption_bottom):
     for i, (a, b, text) in enumerate(captions):
         nxt = captions[i + 1][0] if i + 1 < len(captions) else spoken
         add("Caption", a, min(max(b, a + 0.3) + 0.25, max(nxt, a + 0.05), spoken), clean(text))
-    if settings["youtube_channel_name"]:
-        add("End", spoken + 0.2, total, "{\\fad(250,0)}" + clean(settings["end_card_line"])
-            + "\\N\\N{\\fs110}" + clean(settings["youtube_channel_name"]))
+    channel = settings["youtube_channel_name"]
+    add("End", spoken + 0.2, total, "{\\fad(250,0)}" + clean(settings["end_card_line"])
+        + ("\\N\\N{\\fs110}" + clean(channel) if channel else ""))
     path.write_text("\n".join(out) + "\n")
+
+
+def over_time(keys):
+    """An ffmpeg expression that eases through [[seconds, value], ...]."""
+    expr = str(keys[-1][1])
+    for (a, u), (b, v) in reversed(list(zip(keys, keys[1:]))):
+        k = f"((t-{a})/{b - a:.3f})"
+        expr = f"if(lt(t,{b}),{u}+({v - u:.4f})*{k}*{k}*(3-2*{k}),{expr})"
+    return expr
 
 
 def make(plan, clip, settings, words, draft):
@@ -101,7 +110,12 @@ def make(plan, clip, settings, words, draft):
     # [[0, world], [seconds into the clip, next world], ...]
     worlds = clip.get("worlds") or [[0, plan["world"]]]
     sp = {"height": 0.72, "center_x": 0.5, "crop": None, "green": None, "key_low": 0.15, "key_high": 0.5, "grade": None,
-          **plan.get("speaker", {})}
+          **plan.get("speaker", {}), **clip.get("speaker", {})}
+    # Optional [[seconds, height, center_x], ...] so he moves through the world with the camera.
+    move = sp.get("move") or [[0, sp["height"], sp["center_x"]]]
+    tall = max(h for _, h, _ in move)
+    size = over_time([[t, round(h / tall, 4)] for t, h, _ in move])
+    center = over_time([[t, x] for t, _, x in move])
     segs = clip["segments"]
     length = float(probe(recording, "format=duration"))
     for a, b in segs:
@@ -135,7 +149,7 @@ def make(plan, clip, settings, words, draft):
     rgb = [int(green[i:i + 2], 16) for i in (2, 4, 6)]
     excess = rgb[1] - max(rgb[0], rgb[2])
     low, high = sp["key_low"] * excess, sp["key_high"] * excess
-    parts.append(f"[sv]{crop}scale=-2:{int(H * sp['height']) // 2 * 2}:flags=lanczos,format=gbrp,"
+    parts.append(f"[sv]{crop}scale=-2:{int(H * tall) // 2 * 2}:flags=lanczos,format=gbrp,"
                  "extractplanes=r+g+b[r][g][b];[g]split[g1][g2];[b]split=3[b1][b2][b3];[r]split=3[r1][r2][r3];"
                  "[b1][r1]blend=all_mode=lighten,split[m1][m2];"
                  f"[g1][m1]blend=all_mode=subtract,lut=c0='clip(({high:.2f}-val)/({high - low:.2f})*255,0,255)'[matte];"
@@ -149,7 +163,8 @@ def make(plan, clip, settings, words, draft):
                      f"[w{i - 1}][n{i}]overlay[w{i}]")
     parts.append(f"[w{len(worlds) - 1}]colorlevels=romax=0.5:gomax=0.5:bomax=0.5:enable='gte(t,{spoken:.3f})'[bg]")
     # Captions are burnt in; paths are relative because ffmpeg treats ':' and '\\' in filters specially.
-    parts.append(f"[bg][speaker]overlay=x={W}*{sp['center_x']}-w/2:y=H-h:eof_action=pass,"
+    parts.append(f"[speaker]scale=w='2*trunc(iw*({size})/2)':h='2*trunc(ih*({size})/2)':eval=frame:flags=bicubic[mover];"
+                 f"[bg][mover]overlay=x='{W}*({center})-w/2':y=H-h:eof_action=pass,"
                  f"ass=work/{ass.name},format=yuv420p[v]")
     parts.append(f"[sa]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,apad,atrim=0:{total}[a]")
     finished = ROOT / "finished"
