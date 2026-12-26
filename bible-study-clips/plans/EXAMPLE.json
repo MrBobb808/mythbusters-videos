@@ -1,0 +1,10 @@
+{
+  "recording": "recordings/love.mov",
+  "transcript": "work/love.words.json",
+  "world": "work/fathers_house_sample.mp4",
+  "speaker": {"height": 0.72, "center_x": 0.5, "crop": null, "green": null, "key_low": 0.15, "key_high": 0.5},
+  "caption_fixes": {"Isiah": "Isaiah"},
+  "clips": [
+    {"name": "love-01-short-description", "title": "The one point of this clip", "segments": [[125.4, 160.0], [171.2, 193.5]]}
+  ]
+}
